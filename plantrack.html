@@ -1,0 +1,342 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Plant Tracking NGO Project</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+
+<style>
+body{
+  margin:0;
+  font-family:Poppins,Segoe UI,sans-serif;
+  background:url("https://images.unsplash.com/photo-1441974231531-c6227db76b6e") center/cover fixed;
+}
+header{
+  padding:40px;
+  text-align:center;
+  color:white;
+  background:rgba(27,94,32,.9);
+}
+.container{
+  max-width:760px;
+  margin:30px auto;
+  padding:30px;
+  background:rgba(255,255,255,.95);
+  border-radius:22px;
+  box-shadow:0 15px 35px rgba(0,0,0,.3);
+}
+h2{text-align:center;color:#1b5e20;}
+label{font-weight:600;color:#2e7d32;}
+input{
+  width:100%;
+  padding:12px;
+  margin:8px 0 18px;
+  border-radius:12px;
+  border:1px solid #bbb;
+}
+button{
+  width:100%;
+  padding:14px;
+  border:none;
+  border-radius:14px;
+  font-size:16px;
+  color:white;
+  cursor:pointer;
+  background:linear-gradient(to right,#2e7d32,#81c784);
+  margin-bottom:10px;
+}
+.logout-btn {
+  background: linear-gradient(to right, #d32f2f, #ef5350);
+  margin-top: 10px;
+}
+#searchMap,#map,#allTreesMap{
+  height:300px;
+  border-radius:18px;
+  margin-top:15px;
+}
+.image-box{
+  width:260px;height:260px;
+  margin:0 auto 20px;
+  overflow:hidden;
+  border-radius:18px;
+}
+.image-box img{width:100%;height:100%;object-fit:cover;}
+.info{
+  background:white;
+  padding:12px;
+  border-radius:14px;
+  margin-bottom:10px;
+}
+footer{
+  margin-top:40px;
+  padding:20px;
+  text-align:center;
+  color:white;
+  background:rgba(27,94,32,.9);
+}
+.admin-box{
+  background:#e8f5e9;
+  padding:20px;
+  border-radius:16px;
+}
+.hidden{display:none;}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>🌱 Plant Tracking System</h1>
+<p>NGO Tree Plantation & Green Earth Initiative</p>
+</header>
+
+<div class="container admin-box">
+<h2 id="adminHeader">🔐 Admin Login</h2>
+<div id="loginFields">
+<input id="adminUser" placeholder="Username">
+<input id="adminPass" type="password" placeholder="Password">
+<button onclick="adminLogin()">Login as Admin</button>
+</div>
+<button id="logoutBtn" class="logout-btn hidden" onclick="adminLogout()">🔓 Logout Admin</button>
+<p id="adminStatus"></p>
+</div>
+
+<div class="container">
+<h2>🌳 Enter Tree Details</h2>
+
+<label>👤 Person Name</label>
+<input id="personName">
+
+<label>🌿 Tree Name</label>
+<input id="treeName">
+
+<label>🆔 Tree ID</label>
+<input id="treeId">
+
+<label>🏫 Student / Company</label>
+<input id="standard">
+
+<label>📅 Date & Time</label>
+<input type="datetime-local" id="dateTime">
+
+<label>📍 Location</label>
+<input id="locationSearch">
+<button onclick="searchLocation()">🔍 Search Location</button>
+<button onclick="getCurrentLocation()">📍 Use My Location</button>
+
+<div id="searchMap"></div>
+
+<label>📷 Upload Tree Photo</label>
+<input type="file" id="treePhoto" accept="image/*">
+
+<button onclick="saveTree()">🌱 Save Tree</button>
+
+<button id="exportBtn" class="hidden" onclick="exportToExcel()">📊 Export to Excel (Admin)</button>
+</div>
+
+<div class="container">
+<h2>🔍 Search Tree</h2>
+<input id="searchText" placeholder="Tree ID / Person Name">
+<button onclick="searchTree()">🔎 Search</button>
+<div id="result"></div>
+</div>
+
+<div class="container">
+<h2>🌍 Show All Planted Trees</h2>
+<button onclick="showAllTrees()">🗺️ Show All Trees on Map</button>
+<p id="totalTrees" style="text-align:center;font-weight:600;color:#1b5e20;"></p>
+<div id="allTreesMap"></div>
+</div>
+
+<footer>
+🌍 Save Trees • Save Life • Save Future 🌍
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+let selectedLat=null, selectedLng=null, marker=null, resultMap=null;
+let isAdmin=false;
+
+/* ADMIN LOGIN */
+function adminLogin(){
+  if(adminUser.value==="admin" && adminPass.value==="admin123"){
+    isAdmin=true;
+    exportBtn.classList.remove("hidden");
+    logoutBtn.classList.remove("hidden");
+    loginFields.classList.add("hidden");
+    adminHeader.innerHTML = "✅ Admin Panel Active";
+    adminStatus.innerHTML="Logged in as Admin";
+    adminStatus.style.color="green";
+  }else{
+    adminStatus.innerHTML="❌ Invalid Credentials";
+    adminStatus.style.color="red";
+  }
+}
+
+/* ADMIN LOGOUT */
+function adminLogout(){
+  isAdmin=false;
+  exportBtn.classList.add("hidden");
+  logoutBtn.classList.add("hidden");
+  loginFields.classList.remove("hidden");
+  adminHeader.innerHTML = "🔐 Admin Login";
+  adminStatus.innerHTML="Successfully logged out";
+  adminStatus.style.color="orange";
+  adminUser.value="";
+  adminPass.value="";
+}
+
+/* MAP SETUP */
+const searchMap=L.map("searchMap").setView([20.5937,78.9629],4);
+L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(searchMap);
+
+function getAddress(lat,lng){
+  fetch(https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng})
+  .then(r=>r.json())
+  .then(d=>locationSearch.value=d.display_name||"");
+}
+
+searchMap.on("click",e=>{
+  selectedLat=e.latlng.lat;
+  selectedLng=e.latlng.lng;
+  if(marker) searchMap.removeLayer(marker);
+  marker=L.marker([selectedLat,selectedLng]).addTo(searchMap);
+  getAddress(selectedLat,selectedLng);
+});
+
+function searchLocation(){
+  fetch(https://nominatim.openstreetmap.org/search?format=json&q=${locationSearch.value})
+  .then(r=>r.json())
+  .then(d=>{
+    if(!d.length) return alert("Location not found");
+    selectedLat=parseFloat(d[0].lat);
+    selectedLng=parseFloat(d[0].lon);
+    searchMap.setView([selectedLat,selectedLng],16);
+    if(marker) searchMap.removeLayer(marker);
+    marker=L.marker([selectedLat,selectedLng]).addTo(searchMap);
+    getAddress(selectedLat,selectedLng);
+  });
+}
+
+function getCurrentLocation(){
+  navigator.geolocation.getCurrentPosition(p=>{
+    selectedLat=p.coords.latitude;
+    selectedLng=p.coords.longitude;
+    searchMap.setView([selectedLat,selectedLng],18);
+    if(marker) searchMap.removeLayer(marker);
+    marker=L.marker([selectedLat,selectedLng]).addTo(searchMap);
+    getAddress(selectedLat,selectedLng);
+  });
+}
+
+/* SAVE TREE */
+function saveTree(){
+  if(!treeId.value || !selectedLat || !treePhoto.files[0])
+    return alert("Fill all details");
+
+  const r=new FileReader();
+  r.onload=()=>{
+    const t={
+      person:personName.value,
+      treeName:treeName.value,
+      treeId:treeId.value,
+      standard:standard.value,
+      dateTime:dateTime.value,
+      address:locationSearch.value,
+      lat:selectedLat,
+      lng:selectedLng,
+      photo:r.result
+    };
+    localStorage.setItem("tree_" + treeId.value, JSON.stringify(t));
+    alert("🌱 Tree Saved Successfully");
+  };
+  r.readAsDataURL(treePhoto.files[0]);
+}
+
+/* SEARCH TREE */
+function searchTree(){
+  const q=searchText.value.toLowerCase();
+  result.innerHTML="";
+  let found=false;
+
+  Object.keys(localStorage).forEach(k=>{
+    if(!k.startsWith("tree_")) return;
+    const t=JSON.parse(localStorage.getItem(k));
+    
+    if(t.treeId.toLowerCase().includes(q) || t.person.toLowerCase().includes(q)){
+      found=true;
+      result.innerHTML=`
+        <div class="info"><b>🆔 Tree ID:</b> ${t.treeId}</div>
+        <div class="image-box"><img src="${t.photo}"></div>
+        <div class="info"><b>🌿 Tree Name:</b> ${t.treeName}</div>
+        <div class="info"><b>👤 Person Name:</b> ${t.person}</div>
+        <div class="info"><b>🏫 Standard:</b> ${t.standard}</div>
+        <div class="info"><b>📅 Date:</b> ${t.dateTime}</div>
+        <div class="info"><b>📍 Address:</b> ${t.address}</div>
+        <div id="map"></div>
+      `;
+      setTimeout(() => {
+          resultMap=L.map("map").setView([t.lat,t.lng],16);
+          L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(resultMap);
+          L.marker([t.lat,t.lng]).addTo(resultMap);
+      }, 100);
+    }
+  });
+
+  if(!found) result.innerHTML="❌ No matching tree found";
+}
+
+/* SHOW ALL TREES */
+let allTreesMapInstance=null;
+function showAllTrees(){
+  if(allTreesMapInstance) {
+    allTreesMapInstance.remove();
+  }
+  
+  allTreesMapInstance=L.map("allTreesMap").setView([20.5937,78.9629],4);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png").addTo(allTreesMapInstance);
+
+  let bounds=[], count=0;
+
+  Object.keys(localStorage).forEach(k=>{
+    if(!k.startsWith("tree_")) return;
+    const t=JSON.parse(localStorage.getItem(k));
+    if(!t || isNaN(t.lat)) return;
+    
+    count++;
+    bounds.push([t.lat,t.lng]);
+    L.marker([t.lat,t.lng])
+      .addTo(allTreesMapInstance)
+      .bindPopup(<b>${t.treeName}</b><br>ID: ${t.treeId}<br>By: ${t.person});
+  });
+
+  totalTrees.innerHTML="🌱 Total Trees Planted: "+count;
+  if(bounds.length > 0) {
+    allTreesMapInstance.fitBounds(bounds,{padding:[40,40]});
+  }
+}
+
+/* EXPORT TO EXCEL */
+function exportToExcel(){
+  if(!isAdmin) return alert("Admin only");
+
+  let csv="Tree ID,Tree Name,Person,Standard,Date,Address,Latitude,Longitude\n";
+  Object.keys(localStorage).forEach(k=>{
+    if(!k.startsWith("tree_")) return;
+    const t=JSON.parse(localStorage.getItem(k));
+    csv+=${t.treeId},${t.treeName},${t.person},${t.standard},${t.dateTime},"${t.address}",${t.lat},${t.lng}\n;
+  });
+
+  const blob=new Blob([csv],{type:"text/csv"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="tree_data.csv";
+  a.click();
+}
+</script>
+
+</body>
+</html>
